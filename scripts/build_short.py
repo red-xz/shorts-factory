@@ -35,6 +35,10 @@ Rules that come from getting burned:
   clipped by the scene cut.
 - A scene's length should leave ~0.5s of breathing room after the
   narration ends. Measure narration with ffprobe before you set lengths.
+- A caption that is still wider than the frame at the minimum size (40)
+  is wrapped onto two lines at a word boundary near the middle
+  (`wrap_caption`), instead of overflowing the sides. Both lines keep the
+  same timing and style; the second sits one line below the first.
 
 Usage:
     build_short.py project_dir [--out out.mp4] [--workdir edit]
@@ -48,6 +52,11 @@ import sys
 FPS = 24
 WIDTH, HEIGHT = 1080, 1920
 DEFAULT_FONT = "/usr/share/fonts/truetype/noto/NotoSans-Black.ttf"
+
+# A caption is wrapped when it is still wider than this at its final size:
+# the frame minus a margin on each side, so text never touches the edges.
+CAPTION_MARGIN = 40
+MIN_CAPTION_SIZE = 40
 
 GOLD = "0xFFC800"
 WHITE = "white"
@@ -91,7 +100,39 @@ def caption_size(text, size):
         return 48
     if n <= 34:
         return 44
-    return 40
+    return MIN_CAPTION_SIZE
+
+
+def text_width(text, size, font=DEFAULT_FONT):
+    """Pixel width of `text` in `font` at `size`, measured with Pillow when
+    it is installed. Without Pillow, a conservative estimate for a heavy
+    black font (~0.62 em per character)."""
+    try:
+        from PIL import ImageFont
+        return ImageFont.truetype(font, size).getlength(text)
+    except Exception:
+        return len(text) * size * 0.62
+
+
+def wrap_caption(text, size, font=DEFAULT_FONT):
+    """One line if it fits the frame at `size`, else two lines split at a
+    word boundary near the middle. The split chosen is the one whose longer
+    half is shortest (ties break towards the more even split). A single
+    unbreakable word is returned as-is: there is no word boundary to split
+    at, and shrinking below the minimum size would make it unreadable."""
+    if text_width(text, size, font) <= WIDTH - 2 * CAPTION_MARGIN:
+        return [text]
+    words = text.split()
+    if len(words) < 2:
+        return [text]
+    best, best_key = None, None
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        key = (max(text_width(a, size, font), text_width(b, size, font)),
+               abs(len(a) - len(b)))
+        if best_key is None or key < best_key:
+            best, best_key = (a, b), key
+    return list(best)
 
 
 def main():
@@ -168,16 +209,17 @@ def main():
             if "%" in text:
                 sys.exit(f"S{i} caption {j + 1}: '%' breaks drawtext, "
                          f"write PERCENT instead: {text!r}")
-            capfile = os.path.join(work, f"t_cap{i}_{j}.txt")
-            with open(capfile, "w") as f:
-                f.write(text)
             style = dtg if cap.get("color") == "gold" else dt
             size = caption_size(text, cap.get("size"))
             y = cap.get("y", 120)
-            dt_parts.append(
-                f"drawtext={style}:textfile={capfile}:fontsize={size}"
-                f":x=(w-text_w)/2:y={y}"
-                f":enable='between(t,{cap['start']},{cap['end']})'")
+            for k, line in enumerate(wrap_caption(text, size, args.font)):
+                capfile = os.path.join(work, f"t_cap{i}_{j}_{k}.txt")
+                with open(capfile, "w") as f:
+                    f.write(line)
+                dt_parts.append(
+                    f"drawtext={style}:textfile={capfile}:fontsize={size}"
+                    f":x=(w-text_w)/2:y={y + k * int(size * 1.2)}"
+                    f":enable='between(t,{cap['start']},{cap['end']})'")
 
         fc = [f"[0:v]{ZOOM}[base]"]
         last = "base"
