@@ -26,6 +26,10 @@ scenes.json looks like this:
       ]
     }
 
+A scene can load its captions from an .srt file instead of spelling them
+out inline (see srt_captions.py) — "captions_file": "s3.srt". Timings in
+the file are scene-relative, and a cue starting with "!" is gold.
+
 Rules that come from getting burned:
 
 - Caption text must not contain "%" — ffmpeg's drawtext treats it as a
@@ -44,6 +48,8 @@ import json
 import os
 import subprocess
 import sys
+
+from srt_captions import load_scene_captions
 
 FPS = 24
 WIDTH, HEIGHT = 1080, 1920
@@ -160,10 +166,14 @@ def main():
 
         # Caption text goes through files, not the command line — shell
         # and ffmpeg escaping both mangle quotes and colons otherwise.
+        try:
+            captions = load_scene_captions(scene, project)
+        except (ValueError, FileNotFoundError) as exc:
+            sys.exit(f"S{i}: {exc}")
         dt_parts = []
         dt = f"fontfile={args.font}:fontcolor={WHITE}:borderw=3:bordercolor=black"
         dtg = f"fontfile={args.font}:fontcolor={GOLD}:borderw=3:bordercolor=black"
-        for j, cap in enumerate(scene.get("captions", [])):
+        for j, cap in enumerate(captions):
             text = cap["text"]
             if "%" in text:
                 sys.exit(f"S{i} caption {j + 1}: '%' breaks drawtext, "

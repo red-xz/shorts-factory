@@ -72,6 +72,19 @@ To make it real, swap in your own clips and narration — see
 | `scripts/make_9x16.sh` | Any clip → 1080x1920, 24fps, with the breathing zoom. |
 | `scripts/zoom_hold.sh` | Hold one frame with a breathing zoom for N seconds. The tail-maker. |
 | `scripts/burn_captions.py` | Burn an .ass file into a video, or convert an .srt to a styled .ass first. Big high-contrast type, tuned for 1080x1920. |
+| `scripts/srt_captions.py` | Load per-scene captions from an .srt file (see below). Used by `build_short.py`, not run directly. |
+
+A scene can take its captions from an .srt file instead of spelling
+them out inline in `scenes.json` — handy when a scene is caption-heavy:
+
+```json
+{"clip": "clip3.mp4", "audio": "s3.mp3", "length": 11.5, "captions_file": "s3.srt"}
+```
+
+Timings in the file are scene-relative, multi-line cues join into one
+pop-in, and a cue starting with `!` is gold (the `!` is stripped) —
+the same as an inline `{"color": "gold"}` caption. Use either
+`captions` or `captions_file` per scene, not both.
 | `scripts/make_hook.py` | Render the opening hook as a transparent PNG (PIL, proper text shaping — never ffmpeg drawtext for the hook). |
 | `scripts/check_short.sh` | Verify a finished video: size, fps, audio present, and 2-second loudness slices across the whole file. |
 
